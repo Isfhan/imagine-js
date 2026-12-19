@@ -124,6 +124,43 @@ describe("apps", () => {
     expect((error as GenerationFailedError).result).toMatchObject({ task_id: "t1", status: "failed" });
   });
 
+  it("waits for every execution of a multi-run", async () => {
+    vi.useFakeTimers();
+    const second = { ...completedRun, task_id: "t2" };
+    mockFetch(ok([pendingRun, { ...pendingRun, task_id: "t2" }]), ok(completedRun), ok({ ...pendingRun, task_id: "t2" }), ok(second));
+    const promise = client().apps.run("app_1", [], { executionCount: 2 });
+    await vi.runAllTimersAsync();
+    await expect(promise).resolves.toMatchObject([{ task_id: "t1", status: "completed" }, { task_id: "t2", status: "completed" }]);
+  });
+
+  it("stops polling the other runs once one fails", async () => {
+    vi.useFakeTimers();
+    const { calls } = mockFetch(
+      ok([pendingRun, { ...pendingRun, task_id: "t2" }]),
+      ok({ ...pendingRun, status: "failed" }),
+      ok({ ...pendingRun, task_id: "t2" }),
+    );
+    const promise = client().apps.run("app_1", [], { executionCount: 2 });
+    const settled = promise.catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await settled).toBeInstanceOf(GenerationFailedError);
+    // One POST to start the runs, then one status check for each run.
+    // After t1 fails, t2 must not be checked again.
+    expect(calls.map((c) => c.url.pathname)).toEqual(["/v1/flow/app/run", "/v1/flow/app/t1/status", "/v1/flow/app/t2/status"]);
+  });
+
+  it("still cancels every run with the caller's signal", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const { calls } = mockFetch(ok([pendingRun, { ...pendingRun, task_id: "t2" }]), ok(pendingRun), ok({ ...pendingRun, task_id: "t2" }));
+    const settled = client().apps.run("app_1", [], { executionCount: 2, signal: controller.signal }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1000);
+    controller.abort(new Error("stop"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await settled).toMatchObject({ message: "stop" });
+    expect(calls).toHaveLength(3);
+  });
+
   it("lists an App's past runs", async () => {
     const { calls } = mockFetch(ok([{ task_id: "t1" }]));
     await client().apps.results("app_1", { limit: 5 });

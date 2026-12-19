@@ -1,6 +1,6 @@
 import type { Imagine } from "../client.js";
 import { GenerationFailedError, ImagineError } from "../errors.js";
-import { poll } from "../poll.js";
+import { follow, poll } from "../poll.js";
 import type {
   App,
   AppOutput,
@@ -44,7 +44,37 @@ export class Apps {
     });
     const runs = started.map(withUrls);
     if (options.wait === false) return runs;
-    return Promise.all(runs.map((run) => this.wait(run.task_id, options)));
+    return this.waitAll(runs, options);
+  }
+
+  /**
+   * Waits for every run to finish.
+   *
+   * Why this is needed. As soon as one run fails or times out, the whole call fails and the
+   * caller never sees the other results. Before this change the other runs kept asking the API
+   * for their status every few seconds, for up to ten minutes, and nothing could stop them.
+   * That wasted the caller's rate limit and kept the process busy for no reason.
+   *
+   * What it does. All runs share one stop signal. The first run that fails stops all the others.
+   * The caller's own signal is linked to it as well, so cancelling the call still stops every run.
+   */
+  private async waitAll(runs: AppRun[], options: PollOptions): Promise<AppRun[]> {
+    const siblings = new AbortController();
+    const unfollow = follow(options.signal, siblings);
+    try {
+      return await Promise.all(
+        runs.map((run) =>
+          this.wait(run.task_id, { ...options, signal: siblings.signal }).catch((error: unknown) => {
+            // This run failed, so tell the other runs to stop polling
+            siblings.abort(error);
+            throw error;
+          }),
+        ),
+      );
+    } finally {
+      // The call is over, so stop listening to the caller's signal
+      unfollow();
+    }
   }
 
   /** The status and outputs of an App run. */

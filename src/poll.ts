@@ -59,15 +59,33 @@ export function linkSignal(ms: number, signal: AbortSignal | undefined): LinkedS
     state.timedOut = true;
     controller.abort();
   }, ms);
-  const onAbort = () => controller.abort(signal?.reason);
-  if (signal?.aborted) controller.abort(signal.reason);
-  else signal?.addEventListener("abort", onAbort, { once: true });
+  const unfollow = follow(signal, controller);
   state.done = () => {
     clearTimeout(timer);
-    signal?.removeEventListener("abort", onAbort);
+    unfollow();
   };
   return state;
 }
+
+/**
+ * Makes our own controller stop whenever the caller's signal stops, with the same reason.
+ * If the caller's signal has already stopped, our controller stops right away.
+ * It returns a cleanup function. Call it when the work is finished so the caller's signal
+ * does not keep a listener for every request it was ever used with.
+ */
+export function follow(signal: AbortSignal | undefined, controller: AbortController): () => void {
+  if (!signal) return noop;
+  if (signal.aborted) {
+    controller.abort(signal.reason);
+    return noop;
+  }
+  // Pass the stop on to our controller, keeping the reason the caller gave
+  const onAbort = () => controller.abort(signal.reason);
+  signal.addEventListener("abort", onAbort, { once: true });
+  return () => signal.removeEventListener("abort", onAbort);
+}
+
+const noop = () => {};
 
 /** Thrown inside a `poll` check to try again after the interval. */
 export const Retry = Symbol("Retry");
