@@ -112,14 +112,18 @@ export class Files {
  * and a file over 2 GB crashed with a raw Node error instead of a clear SDK error.
  *
  * What it does. It opens the file once, asks that open file for its size, and stops
- * with a clear error if the file is empty or too big. Only a file within the limit is read.
+ * with a clear error if the file is too big. Only a file within the limit is read.
  * Using the same open file for both steps means the size we check is the file we read.
  */
 async function readWithinLimit(path: string): Promise<Uint8Array> {
   const { open } = await import("node:fs/promises");
   const handle = await open(path, "r");
   try {
-    checkSize((await handle.stat()).size);
+    const { size } = await handle.stat();
+    // Only refuse early when the file is too big. Some paths, such as /dev/stdin or a
+    // named pipe, say their size is 0 before they are read, so an empty looking file is
+    // still read and checked afterwards by the caller, exactly as before this change.
+    if (size > MAX_BYTES) checkSize(size);
     return await handle.readFile();
   } finally {
     await handle.close();
