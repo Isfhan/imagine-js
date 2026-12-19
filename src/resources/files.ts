@@ -26,19 +26,13 @@ export class Files {
    * By default waits until the file is processed, which usually takes 10 to 30 seconds.
    */
   async upload(file: Uint8Array | Blob | string, options: UploadOptions = {}): Promise<UploadedFile> {
-    let body: Uint8Array | Blob;
-    let contentType = options.contentType;
-    if (typeof file === "string") {
-      const { readFile } = await import("node:fs/promises");
-      body = await readFile(file);
-      contentType ??= TYPES[file.split(".").pop()?.toLowerCase() ?? ""];
-    } else {
-      body = file;
-      if (typeof Blob !== "undefined" && file instanceof Blob && file.type) contentType ??= file.type;
-    }
+    // Work out the file type first, before touching the disk.
+    // If we cannot tell the type, we fail fast and never read the file at all.
+    const contentType = options.contentType ?? guessContentType(file);
     if (!contentType) throw new ImagineError("Pass `contentType`, such as image/png: it could not be guessed from the file.");
+    const body = typeof file === "string" ? await readWithinLimit(file) : file;
     const size = body instanceof Uint8Array ? body.byteLength : body.size;
-    if (size < 1 || size > MAX_BYTES) throw new ImagineError(`Files must be 1 byte to 100 MB; this one is ${size} bytes.`);
+    checkSize(size);
 
     const created = await this.client.request<{ id: string; type?: string; upload_url: string }>(
       "POST",
@@ -108,4 +102,42 @@ export class Files {
   delete(id: string, options: RequestOptions = {}): Promise<{ id: string; deleted: boolean }> {
     return this.client.request("DELETE", `/assets/files/${encodeURIComponent(id)}`, options);
   }
+}
+
+/**
+ * Reads a file from disk, but checks its size before reading it.
+ *
+ * Why this is needed. The old code read the whole file into memory and only then
+ * checked the 100 MB limit. A big video was loaded into memory just to be refused,
+ * and a file over 2 GB crashed with a raw Node error instead of a clear SDK error.
+ *
+ * What it does. It opens the file once, asks that open file for its size, and stops
+ * with a clear error if the file is empty or too big. Only a file within the limit is read.
+ * Using the same open file for both steps means the size we check is the file we read.
+ */
+async function readWithinLimit(path: string): Promise<Uint8Array> {
+  const { open } = await import("node:fs/promises");
+  const handle = await open(path, "r");
+  try {
+    checkSize((await handle.stat()).size);
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
+function checkSize(size: number): void {
+  if (size < 1 || size > MAX_BYTES) throw new ImagineError(`Files must be 1 byte to 100 MB; this one is ${size} bytes.`);
+}
+
+/** Guesses the file type from a path's extension, or uses the type a Blob already carries. */
+function guessContentType(file: Uint8Array | Blob | string): string | undefined {
+  if (typeof file === "string") {
+    const extension = file.split(".").pop()?.toLowerCase() ?? "";
+    // Only look at the types we listed ourselves. Without this check a path such as
+    // take.constructor would pick up a built in JavaScript function as its file type.
+    return Object.hasOwn(TYPES, extension) ? TYPES[extension] : undefined;
+  }
+  if (typeof Blob !== "undefined" && file instanceof Blob && file.type) return file.type;
+  return undefined;
 }

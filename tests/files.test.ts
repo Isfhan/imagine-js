@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -60,6 +60,31 @@ describe("files.upload", () => {
     } finally {
       await rm(dir, { recursive: true });
     }
+  });
+
+  it("rejects an oversized file path from its size, without reading it", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "imagine-"));
+    const path = join(dir, "huge.mp4");
+    // Make an empty 3 GB file without writing any real data to disk.
+    // The old code tried to read all of it and crashed. The new code refuses it by size alone.
+    const handle = await open(path, "w");
+    await handle.truncate(3 * 1024 ** 3);
+    await handle.close();
+    try {
+      const { fn } = mockFetch();
+      const error = await client().files.upload(path).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ImagineError);
+      expect((error as Error).message).toMatch(/1 byte to 100 MB; this one is 3221225472 bytes/);
+      expect(fn).not.toHaveBeenCalled();
+    } finally {
+      await rm(dir, { recursive: true });
+    }
+  });
+
+  it("does not take an inherited property for a file type", async () => {
+    const { fn } = mockFetch();
+    await expect(client().files.upload("/clips/take.constructor")).rejects.toThrow(/contentType/);
+    expect(fn).not.toHaveBeenCalled();
   });
 
   it("uses a Blob's own type", async () => {
