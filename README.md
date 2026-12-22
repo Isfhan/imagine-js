@@ -253,7 +253,7 @@ Full API reference: [platform.imagine.art/docs](https://platform.imagine.art/doc
 
 <p align="center"><img src="https://raw.githubusercontent.com/imagine-art/magi-2-api/main/assets/compare.gif" width="800" alt="One paper boat prompt and start frame run on Magi 2, Kling 4, Seedance 2.5 and MiniMax H3"></p>
 
-One start frame and one prompt, 5 seconds on each of four video models, all with sound. Pass `magi-2.0`, `kling-4.0`, `seedance-2.5` or `minimax-h3` as `model` to `imagine.video.generate`.
+One start frame and one prompt, 5 seconds on each of four video models, all with sound. Pass `magi-2.0-frames`, `kling-4.0-frames`, `seedance-2.5-frames` or `minimax-h3-frames` as `model` to `imagine.video.generate`, with the start frame's URL as `input.image_url`.
 
 | Model | Repo: example clips, exact prompts, price table, code |
 |---|---|
