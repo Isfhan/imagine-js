@@ -90,6 +90,20 @@ describe("image.generate and video.generate", () => {
     controller.abort(new Error("stop"));
     expect(await promise).toEqual(new Error("stop"));
   });
+
+  it("keeps the 5 s video interval when pollIntervalMs is passed as undefined", async () => {
+    vi.useFakeTimers();
+    const { calls } = mockFetch(
+      ok({ id: "v1", status: "pending" }),
+      ok({ id: "v1", status: "processing" }),
+      ok({ id: "v1", status: "completed" }),
+    );
+    const promise = client().video.generate({ model: "m", input: {} }, { pollIntervalMs: undefined });
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(promise).resolves.toMatchObject({ status: "completed" });
+  });
 });
 
 describe("generations", () => {
