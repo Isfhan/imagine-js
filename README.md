@@ -94,7 +94,7 @@ const video = await imagine.video.generate({
 video.videos; // [{ url: "https://..." }]
 ```
 
-Each model takes its own `input` fields; `imagine.models.list()` returns them. Output URLs are signed and valid for 166 hours, so download what you want to keep.
+Each model takes its own `input` fields; `imagine.models.list({ limit: 100 })` returns them. Output URLs are signed and valid for 166 hours, so download what you want to keep.
 
 Options, as the second argument:
 
@@ -188,7 +188,7 @@ const history = await imagine.apps.results(app.id, { limit: 10 });
 ## Models and prices
 
 ```ts
-const { data: models } = await imagine.models.list();
+const { data: models } = await imagine.models.list({ limit: 100 }); // 20 without a limit
 // [{ id: "z-image-turbo", type: "image", inputs: [{ name: "prompt", kind: "string", required: true }, ...] }]
 
 const prices = await imagine.models.cost();
