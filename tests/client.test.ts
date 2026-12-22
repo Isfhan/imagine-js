@@ -196,6 +196,23 @@ describe("Imagine client", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("treats a connection lost mid-body as a network error: retried for a GET, not for a POST", async () => {
+    const cutOff = () =>
+      new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError("terminated")) }));
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(cutOff())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: "success", data: { ok: true } })))
+      .mockResolvedValueOnce(cutOff());
+    vi.stubGlobal("fetch", fetch);
+    await expect(client({ maxRetries: 1 }).models.cost()).resolves.toEqual({ ok: true });
+    const error = await client({ maxRetries: 1 })
+      .image.generate({ model: "m", input: {} }, { wait: false })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConnectionError);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it("rethrows the caller's reason when they abort while the body is read", async () => {
     vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init: RequestInit) => stalledResponse(init.signal)));
     const controller = new AbortController();
