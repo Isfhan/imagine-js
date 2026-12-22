@@ -15,7 +15,7 @@ class Generator {
   async generate(params: GenerateParams, options: WaitOptions = {}): Promise<Generation> {
     const submitted = await this.client.request<Generation>("POST", this.path, { body: params, signal: options.signal });
     if (options.wait === false) return submitted;
-    return this.client.generations.wait(submitted.id, { pollIntervalMs: this.pollIntervalMs, ...options });
+    return this.client.generations.wait(submitted.id, { ...options, pollIntervalMs: options.pollIntervalMs ?? this.pollIntervalMs });
   }
 }
 
