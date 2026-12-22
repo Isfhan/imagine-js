@@ -112,19 +112,23 @@ export class Imagine {
       }
 
       let parsed: unknown;
+      let text: string | undefined;
       try {
-        const text = await response.text();
+        text = await response.text();
         parsed = text ? JSON.parse(text) : undefined;
       } catch (cause) {
         timeout.done();
         if (init.signal?.aborted) throw init.signal.reason;
-        // The timeout can fire while the body is still arriving: that is a timeout, not bad JSON.
-        if (timeout.timedOut) {
+        // The timeout or the network can cut the body off while it is still arriving: that is not bad JSON.
+        if (timeout.timedOut || (response.ok && text === undefined)) {
           if (idempotent && canRetry) {
             await sleep(backoff(attempt), init.signal);
             continue;
           }
-          throw new ConnectionError(`Request timed out after ${this.timeoutMs} ms`, { cause });
+          throw new ConnectionError(
+            timeout.timedOut ? `Request timed out after ${this.timeoutMs} ms` : `Request failed: ${String(cause)}`,
+            { cause },
+          );
         }
         if (!response.ok) parsed = undefined;
         else throw new ImagineError(`Invalid JSON in the response to ${method} ${path}`, { status: response.status, cause });
