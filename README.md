@@ -19,7 +19,7 @@ npm i @imagineartofficial/sdk
 
 ## What is this?
 
-The official JavaScript and TypeScript SDK for the [ImagineArt API](https://platform.imagine.art/?ref=github-imagine-js): generate images and videos, upload files, and run workflow Apps from your server, with typed results, polling and retries built in. It has no runtime dependencies and needs Node.js 18 or newer, or any server runtime with `fetch` (Deno, Bun, Cloudflare Workers, Vercel).
+The official JavaScript and TypeScript SDK for the [ImagineArt API](https://platform.imagine.art/?ref=github-imagine-js): generate images and videos, upload files, and run workflow Apps from your server, with typed results, polling and retries built in. It has no runtime dependencies and needs Node.js 22 or newer, or any server runtime with `fetch` (Deno, Bun, Cloudflare Workers, Vercel).
 
 ## Contents
 

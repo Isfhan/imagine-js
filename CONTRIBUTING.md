@@ -17,7 +17,7 @@ Open an issue describing what you were trying to build and where the SDK got in 
 
 ## Making a change
 
-You need Node.js 22.18 or newer to build. The published package supports Node.js 18 and newer.
+You need Node.js 22.18 or newer to build. The published package supports Node.js 22 and newer.
 
 ```bash
 npm install

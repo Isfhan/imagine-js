@@ -29,7 +29,7 @@
     "test:live": "vitest run --config vitest.live.config.ts"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "repository": {
     "type": "git",
